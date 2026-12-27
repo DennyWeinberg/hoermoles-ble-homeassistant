@@ -46,8 +46,13 @@ for a while after a restart. "Moving" falls back to watching the position.
 
 ## Installation
 
-HACS → ⋮ → *Custom repositories* → `https://github.com/the78mole/hoermoles-ble-homeassistant`,
+HACS → ⋮ → *Custom repositories* → `https://github.com/DennyWeinberg/hoermoles-ble-homeassistant`,
 type *Integration*. Install it, then restart Home Assistant.
+
+This is a fork of
+[the78mole/hoermoles-ble-homeassistant](https://github.com/the78mole/hoermoles-ble-homeassistant).
+It adds registration with the drive's QR label directly from Home Assistant and
+support for the [simulated drive](#simulated-drive).
 
 Requirements: Home Assistant 2026.10 or newer, with the Bluetooth integration
 and a Bluetooth adapter or proxy in range of the drive.
