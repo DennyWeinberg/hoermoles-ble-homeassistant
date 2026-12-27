@@ -67,6 +67,7 @@ from .const import (
     MANUFACTURER_ID,
 )
 from .controller import async_register
+from .coordinator import hoermann_payloads
 from .handoff import HandoffSession, async_get_registry
 from .simulator import async_read_advertisement, is_simulator
 
@@ -95,10 +96,9 @@ def _product_data(info: AdvertisementInfo | None) -> dict[str, Any]:
 def _parse_service_info(service_info: BluetoothServiceInfoBleak) -> AdvertisementInfo | None:
     # The simulator sends no manufacturer data: None here, its advertisement is
     # read over GATT where it matters (see _async_advertisement).
-    payload = service_info.manufacturer_data.get(MANUFACTURER_ID)
-    if payload is None:
+    if not (payloads := hoermann_payloads(service_info)):
         return None
-    return AdvertisementInfo.from_scan(service_info.address, service_info.rssi, [payload])
+    return AdvertisementInfo.from_scan(service_info.address, service_info.rssi, payloads)
 
 
 def _parse_qr_label(text: str) -> tuple[str, int] | None:

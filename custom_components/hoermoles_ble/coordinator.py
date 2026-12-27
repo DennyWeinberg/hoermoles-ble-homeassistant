@@ -7,6 +7,12 @@ the latest payload of each kind is kept and both are parsed together, exactly
 what `AdvertisementInfo.from_scan` expects. An idle drive sends only the long
 packet for minutes on end, hence the status flags can be old; see `moving`.
 
+Some scanners (e.g. Shelly BLE scanners) forward the advertisement and its scan
+response as one raw blob. Both carry manufacturer data under the same company
+id, and the parsed `manufacturer_data` dict then keeps only the last one - so
+the packets are taken from the raw AD structures when there are any, see
+`hoermann_payloads`.
+
 The simulator (HFSIM..., see simulator.py) can't send manufacturer data: once
 one of its advertisements shows up, the same two packets are read from its
 debug characteristic on a timer instead.
@@ -51,6 +57,36 @@ from .simulator import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+_AD_TYPE_MANUFACTURER_DATA = 0xFF
+
+
+def hoermann_payloads(service_info: BluetoothServiceInfoBleak) -> list[bytes]:
+    """Every Hoermann manufacturer-data payload of one advertisement, in order.
+
+    Walks the raw AD structures when the scanner provides them, because a
+    merged advertisement + scan response carries two payloads under the same
+    company id and `manufacturer_data` holds only one of them. Falls back to
+    `manufacturer_data` when there is no raw data or it holds no Hoermann payload.
+    """
+    payloads: list[bytes] = []
+    if raw := service_info.raw:
+        index = 0
+        while index < len(raw):
+            length = raw[index]
+            end = index + 1 + length
+            if length == 0 or end > len(raw):
+                break
+            if (
+                raw[index + 1] == _AD_TYPE_MANUFACTURER_DATA
+                and length >= 3
+                and int.from_bytes(raw[index + 2 : index + 4], "little") == MANUFACTURER_ID
+            ):
+                payloads.append(bytes(raw[index + 4 : end]))
+            index = end
+    if not payloads and (payload := service_info.manufacturer_data.get(MANUFACTURER_ID)) is not None:
+        payloads.append(payload)
+    return payloads
 
 
 class HoermolesCoordinator(PassiveBluetoothDataUpdateCoordinator):
@@ -104,8 +140,9 @@ class HoermolesCoordinator(PassiveBluetoothDataUpdateCoordinator):
 
     @callback
     def _async_handle_bluetooth_event(self, service_info: BluetoothServiceInfoBleak, change: BluetoothChange) -> None:
-        if (payload := service_info.manufacturer_data.get(MANUFACTURER_ID)) is not None:
-            self._store_packet(payload)
+        if payloads := hoermann_payloads(service_info):
+            for payload in payloads:
+                self._store_packet(payload)
             self._update_info(service_info.rssi)
             self._schedule_recheck()
         elif is_simulator(service_info):

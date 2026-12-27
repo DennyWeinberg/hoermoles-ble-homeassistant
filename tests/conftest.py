@@ -51,8 +51,31 @@ def long_packet(**kwargs) -> bytes:
     return full_payload(**kwargs)[6:23]
 
 
+def _ad_structure(ad_type: int, data: bytes) -> bytes:
+    return bytes([len(data) + 1, ad_type]) + data
+
+
+def merged_raw(short: bytes, long: bytes) -> bytes:
+    """Advertisement and scan response as one raw blob, the way e.g. Shelly BLE
+    scanners forward them: flags, the 128-bit service UUID, then the short and
+    the long packet, both as manufacturer data under the Hoermann company id."""
+    company = MANUFACTURER_ID.to_bytes(2, "little")
+    # 669a9001-0008-968f-e311-6050405558b3, little endian as on air
+    service_uuid = bytes.fromhex("b3585540506011e38f96080001909a66")
+    return (
+        _ad_structure(0x01, b"\x06")
+        + _ad_structure(0x07, service_uuid)
+        + _ad_structure(0xFF, company + short)
+        + _ad_structure(0xFF, company + long)
+    )
+
+
 def service_info(
-    payload: bytes | None, address: str = ADDRESS, rssi: int = -60, name: str = "Hoermann"
+    payload: bytes | None,
+    address: str = ADDRESS,
+    rssi: int = -60,
+    name: str = "Hoermann",
+    raw: bytes | None = None,
 ) -> BluetoothServiceInfoBleak:
     """An advertisement; payload None for one without manufacturer data (the simulator)."""
     from bleak.backends.device import BLEDevice
@@ -80,12 +103,18 @@ def service_info(
         connectable=True,
         time=time.monotonic(),
         tx_power=None,
-        raw=None,
+        raw=raw,
     )
 
 
-def inject(hass: HomeAssistant, payload: bytes | None, address: str = ADDRESS, name: str = "Hoermann") -> None:
-    _get_manager(hass).scanner_adv_received(service_info(payload, address, name=name))
+def inject(
+    hass: HomeAssistant,
+    payload: bytes | None,
+    address: str = ADDRESS,
+    name: str = "Hoermann",
+    raw: bytes | None = None,
+) -> None:
+    _get_manager(hass).scanner_adv_received(service_info(payload, address, name=name, raw=raw))
 
 
 def bundle_entry(address: str = ADDRESS, label: str | None = "Garage") -> BundleEntry:
